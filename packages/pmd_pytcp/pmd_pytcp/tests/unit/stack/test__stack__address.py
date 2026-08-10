@@ -625,23 +625,25 @@ class TestAddressApiIp6(TestCase):
 
 class TestAddressApiAbortBoundSessions(TestCase):
     """
-    '_abort_bound_tcp_sessions' issues SysCall.ABORT to every TCP
-    session whose local_address matches the supplied IPv4 address.
+    '_abort_bound_tcp_sessions' calls 'TcpSession.abort()' on every
+    TCP session whose local_address matches the supplied IPv4 address.
     """
 
-    def test__ip4_address_api__abort_dispatches_abort_syscall_to_matching_sessions(self) -> None:
+    def test__ip4_address_api__abort_calls_session_abort_on_matching_sessions(self) -> None:
         """
         Ensure '_abort_bound_tcp_sessions' walks every session in
-        'stack.sockets' and issues 'SysCall.ABORT' against the
-        ones whose 'local_address' equals the target IPv4
-        address. Sessions on other addresses are left alone.
+        'stack.sockets' and calls 'abort()' on the ones whose
+        'local_address' equals the target IPv4 address — NOT a
+        syscall dispatched through the FSM, which silently no-ops
+        in states without a syscall handler and would leave the
+        socket registered (leaking its local port). Sessions on
+        other addresses are left alone.
 
         Reference: RFC 5227 §2.4 final paragraph (hosts SHOULD actively reset existing connections).
         Reference: RFC 9293 §3.10.7.4 (ABORT emits RST and tears the session down).
         """
 
         from pmd_pytcp import stack
-        from pmd_pytcp.protocols.tcp.tcp__enums import SysCall
 
         target_addr = Ip4Address("10.0.0.5")
         other_addr = Ip4Address("10.0.0.99")
@@ -659,8 +661,8 @@ class TestAddressApiAbortBoundSessions(TestCase):
         with patch.object(stack, "sockets", fake_sockets):
             AddressApi._abort_bound_tcp_sessions(target_addr)
 
-        match_session.tcp_fsm.assert_called_once_with(syscall=SysCall.ABORT)
-        other_session.tcp_fsm.assert_not_called()
+        match_session.abort.assert_called_once_with()
+        other_session.abort.assert_not_called()
 
     def test__ip4_address_api__abort_skips_non_tcp_sockets(self) -> None:
         """
@@ -682,9 +684,9 @@ class TestAddressApiAbortBoundSessions(TestCase):
             AddressApi._abort_bound_tcp_sessions(target_addr)
 
         # No assertion needed beyond "doesn't raise" — the UDP
-        # socket has no '_tcp_session.tcp_fsm' attribute, so a
-        # naive call would AttributeError. The implementation
-        # must gate on the None check.
+        # socket's '_tcp_session' is None, so a naive
+        # '_tcp_session.abort()' call would AttributeError. The
+        # implementation must gate on the None check.
 
 
 class TestAddressApiInterfaceSelector(TestCase):

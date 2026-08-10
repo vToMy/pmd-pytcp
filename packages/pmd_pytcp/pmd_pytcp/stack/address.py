@@ -60,7 +60,7 @@ class AddressApi:
     implementation handles IPv4 only.
 
     Implementation: thin wrapper around 'PacketHandler._ip4_ifaddr'
-    mutations plus active TCP-session abort via 'SysCall.ABORT'
+    mutations plus active TCP-session abort via 'TcpSession.abort()'
     (RFC 5227 §2.4-final SHOULD — deliberately stricter than
     Linux's "silent rot" behaviour).
 
@@ -273,15 +273,17 @@ class AddressApi:
     @staticmethod
     def _abort_bound_tcp_sessions(address: Ip4Address | Ip6Address) -> None:
         """
-        Issue 'SysCall.ABORT' to every TCP session whose local
-        address equals 'address'. The ABORT syscall emits RST and
-        tears the session down per RFC 9293 §3.10.7.4. Family-
-        agnostic — 'socket_id.local_address' matches either an
-        Ip4Address or an Ip6Address.
+        ABORT every TCP session whose local address equals
+        'address'. 'TcpSession.abort()' emits RST for synchronized
+        states and tears the session down per RFC 9293 §3.10.7.4,
+        unregistering the socket (and releasing its local port) in
+        every state — unlike a syscall dispatched through the FSM,
+        which only reaches states that install a syscall handler.
+        Family-agnostic — 'socket_id.local_address' matches either
+        an Ip4Address or an Ip6Address.
         """
 
         from pmd_pytcp import stack
-        from pmd_pytcp.protocols.tcp.tcp__enums import SysCall
 
         # 'items()' flattens every cohort member (so each socket of a
         # SO_REUSEPORT cohort bound to 'address' is visited, not just
@@ -291,4 +293,4 @@ class AddressApi:
             if socket_id.local_address == address:
                 session = getattr(sock, "_tcp_session", None)
                 if session is not None:
-                    session.tcp_fsm(syscall=SysCall.ABORT)
+                    session.abort()

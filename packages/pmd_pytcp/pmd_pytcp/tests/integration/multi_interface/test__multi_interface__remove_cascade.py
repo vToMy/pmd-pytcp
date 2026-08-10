@@ -48,7 +48,6 @@ from unittest.mock import MagicMock, create_autospec
 from pmd_net_addr import Ip4Address, Ip4IfAddr, Ip4Network, Ip6IfAddr, MacAddress
 from pmd_pytcp import stack
 from pmd_pytcp.protocols.tcp.session import TcpSession
-from pmd_pytcp.protocols.tcp.tcp__enums import SysCall
 from pmd_pytcp.runtime.fib import Route
 from pmd_pytcp.socket import AddressFamily, SocketType
 from pmd_pytcp.socket import socket as SocketBase
@@ -138,8 +137,8 @@ class TestMultiInterfaceRemoveCascade(IcmpTestCase, TestCase):
 
         stack.remove_interface(self._iface2.ifindex)
 
-        removed_session.tcp_fsm.assert_called_once_with(syscall=SysCall.ABORT)
-        surviving_session.tcp_fsm.assert_not_called()
+        removed_session.abort.assert_called_once_with()
+        surviving_session.abort.assert_not_called()
 
     def test__remove_interface__drops_only_removed_interface_addresses(self) -> None:
         """
